@@ -198,6 +198,11 @@ body.light #ctrlbar label{color:#555}
 .tm-add input{flex:1;min-width:0;font-size:13px;color:var(--text);border:1px solid var(--border);background:var(--surface);padding:5px 7px;border-radius:5px}
 .tm-add input:focus{outline:none;border-color:var(--accent)}
 .tm-add button{font-size:12px;padding:4px 12px;border:1px solid var(--accent);border-radius:5px;background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap}
+.gal-set{margin-top:4px;font-size:11px;color:var(--text)}
+.gal-set label{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;cursor:pointer}
+.gal-set-top{display:flex;flex-wrap:wrap;gap:3px 14px;font-weight:bold;margin-bottom:4px}
+.gal-set-grid{display:flex;flex-wrap:wrap;gap:2px 12px}
+.gal-mode .card-icon{width:92px !important;height:92px;align-self:flex-start}
 .card-foot{display:flex;align-items:center;padding:5px 10px;border-top:1px solid var(--border);background:var(--surface2);gap:6px}
 .card-date{font-size:10px;color:#bbb;flex:1}
 .cbtn{padding:2px 9px;font-size:11px;cursor:pointer;border:none;border-radius:2px;font-family:inherit}
@@ -1083,7 +1088,7 @@ function toggleSelectMode(){
   grid.classList.toggle('select-mode',selectMode);
   btn.classList.toggle('on',selectMode);
   btn.textContent=selectMode?'✕ 選択終了':'☑ 一括選択';
-  if(!selectMode)selectedIds.clear();
+  if(!selectMode){selectedIds.clear();galSetMode=false;}
   updateBulkBar();
   applyFilters();
 }
@@ -1136,35 +1141,46 @@ function bulkAddTags(){
 }
 // 探索者紹介ページの掲載・出身シナリオ（通過シナリオ1行目）の掲載を一括設定
 function bulkGalleryPicker(anchor){
-  if(selectedIds.size===0){showToast('選択されていません');return;}
   const pop=document.getElementById('status_pop');
   const opts=[['gallery_pub',true,'紹介ページに載せる'],['gallery_pub',false,'紹介ページに載せない'],['gallery_first_scen',true,'出身シナリオを載せる'],['gallery_first_scen',false,'出身シナリオを載せない']];
-  pop.innerHTML=opts.map((o,i)=>`<button data-i="${i}">${o[2]}</button>`).join('')+`<button data-vh="1">表示する項目を選ぶ…</button>`;
-  pop.querySelector('[data-vh]').onclick=(ev)=>{ev.stopPropagation();bulkVhPanel(pop);};
-  pop.querySelectorAll('button[data-i]').forEach(b=>b.onclick=(ev)=>{ev.stopPropagation();const [k,v,l]=opts[+b.dataset.i];pop.style.display='none';bulkApply(s=>{s.inputs=s.inputs||{};s.inputs[k]=v;}, '{n}件を「'+l+'」に設定しました');});
+  pop.innerHTML=opts.map((o,i)=>`<button data-i="${i}">${o[2]}</button>`).join('')+`<button data-vh="1">${galSetMode?'各PCの設定を閉じる':'各PCの設定を表示'}</button>`;
+  pop.querySelector('[data-vh]').onclick=(ev)=>{ev.stopPropagation();pop.style.display='none';toggleGalSetMode();};
+  pop.querySelectorAll('button[data-i]').forEach(b=>b.onclick=(ev)=>{ev.stopPropagation();if(selectedIds.size===0){showToast('選択されていません');return;}const [k,v,l]=opts[+b.dataset.i];pop.style.display='none';bulkApply(s=>{s.inputs=s.inputs||{};s.inputs[k]=v;}, '{n}件を「'+l+'」に設定しました');});
   const r=anchor.getBoundingClientRect();
   pop.style.display='block';
   pop.style.top=(r.bottom+4)+'px';
   pop.style.left=Math.max(6,Math.min(r.left,window.innerWidth-190))+'px';
 }
 // 閲覧時の表示項目（vh_*）をチェック一覧で一括上書き
-const VH_ITEMS=[['vh_p_job','職業'],['vh_p_age','年齢'],['vh_p_gender','性別'],['vh_p_origin','出身'],['vh_p_birthday','誕生日'],['vh_p_era','時代'],['vh_stats','能力値'],['vh_skills','技能値'],['vh_jobref','職業参照'],['vh_tokucho','特徴表'],['vh_combat','戦闘・武器'],['vh_items','所持品'],['vh_kouisho','後遺症'],['vh_af','AF'],['vh_spell','呪文'],['vh_fute','不定'],['vh_freememo','自由メモ'],['vh_rel','人間関係'],['vh_secret','ネタバレメモ'],['vh_scenario','通過シナリオ']];
-function bulkVhPanel(pop){
-  pop.innerHTML=`<div style="font-size:11px;padding:4px 6px 6px;color:var(--text)">チェックした項目を表示（${selectedIds.size}件を上書き）</div>`+
-    `<div style="display:grid;grid-template-columns:repeat(4,auto);gap:4px 12px;padding:0 6px 6px;font-size:12px;color:var(--text)">`+
-    VH_ITEMS.map(([k,l])=>`<label style="white-space:nowrap;cursor:pointer"><input type="checkbox" data-k="${k}" checked> ${l}</label>`).join('')+`</div>`+
-    `<div style="display:flex;gap:6px;padding:0 6px 4px"><button data-a="all" style="width:auto">全て表示</button><button data-a="none" style="width:auto">全て非表示</button><button data-a="ok" style="width:auto;margin-left:auto;font-weight:bold">適用</button></div>`;
-  const chks=[...pop.querySelectorAll('input[data-k]')];
-  pop.querySelector('[data-a="all"]').onclick=(ev)=>{ev.stopPropagation();chks.forEach(c=>c.checked=true);};
-  pop.querySelector('[data-a="none"]').onclick=(ev)=>{ev.stopPropagation();chks.forEach(c=>c.checked=false);};
-  pop.querySelector('[data-a="ok"]').onclick=(ev)=>{ev.stopPropagation();
-    const vals={}; chks.forEach(c=>vals[c.dataset.k]=c.checked);
-    pop.style.display='none';
-    bulkApply(s=>{s.inputs=s.inputs||{};Object.assign(s.inputs,vals);}, '{n}件の表示項目を設定しました');
-  };
-  const r=pop.getBoundingClientRect();
-  pop.style.left=Math.max(6,Math.min(r.left,window.innerWidth-pop.offsetWidth-6))+'px';
-  if(r.top+pop.offsetHeight>window.innerHeight) pop.style.top=Math.max(6,window.innerHeight-pop.offsetHeight-6)+'px';
+const VH_ITEMS=[['vh_p_job','職業'],['vh_p_age','年齢'],['vh_p_gender','性別'],['vh_p_origin','出身'],['vh_p_birthday','誕生日'],['vh_p_era','時代'],['vh_stats','能力値'],['vh_skills','技能値'],['vh_tokucho','特徴表'],['vh_freememo','自由メモ'],['vh_rel','人間関係'],['vh_secret','ネタバレメモ'],['vh_scenario','通過シナリオ']];
+let galSetMode=false;
+function toggleGalSetMode(force){
+  const nv=(force===undefined)?!galSetMode:force;
+  if(nv&&viewMode!=='list'){showToast('リスト表示の時に使えます');return;}
+  galSetMode=nv; applyFilters();
+}
+const GAL_TOP=[['gallery_pub','紹介ページに載せる'],['gallery_first_scen','出身シナリオを載せる']];
+function galSetHtml(inp){
+  const ck=k=>inp[k]===false?'':'checked';
+  return `<div class="gal-set">`+
+    `<div class="gal-set-top">${GAL_TOP.map(([k,l])=>`<label><input type="checkbox" data-gk="${k}" ${ck(k)}>${l}</label>`).join('')}</div>`+
+    `<div class="gal-set-grid">${VH_ITEMS.map(([k,l])=>`<label><input type="checkbox" data-gk="${k}" ${ck(k)}>${l}</label>`).join('')}</div></div>`;
+}
+const _galSaveQ={};
+function galSetSave(id,key,val){
+  _galSaveQ[id]=(_galSaveQ[id]||Promise.resolve()).then(async()=>{
+    try{
+      const {data:row,error}=await db.from('character_sheets').select('data').eq('id',id).single();
+      if(error)throw error;
+      let sh={};try{sh=JSON.parse(row.data)||{};}catch(e){}
+      sh.inputs=sh.inputs||{}; sh.inputs[key]=val;
+      const newData=JSON.stringify(sh);
+      const {error:e2}=await db.from('character_sheets').update({data:newData}).eq('id',id);
+      if(e2)throw e2;
+      const char=allChars.find(c=>c.id===id); if(char){char.data=newData;char._sheet=sh;}
+      showToast('保存しました');
+    }catch(e){console.warn('gal save err',id,e);showToast('保存に失敗しました');}
+  });
 }
 function bulkStatusPicker(anchor){
   if(selectedIds.size===0){showToast('選択されていません');return;}
@@ -1572,7 +1588,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     buildTagFilter();applyFilters();
   });
   const grid=document.getElementById('grid');
+  if(grid)grid.addEventListener('change',e=>{
+    const c=e.target.closest('.gal-set input[data-gk]'); if(!c)return;
+    const card=c.closest('.card'); if(card&&card.dataset.id)galSetSave(card.dataset.id,c.dataset.gk,c.checked);
+  });
   if(grid)grid.addEventListener('click',e=>{
+    if(e.target.closest('.gal-set'))return;
     if(grid.classList.contains('select-mode')){
       const card=e.target.closest('.card, .ark-card, .hsr-card');
       if(card&&card.dataset.id)toggleSelect(card.dataset.id,card);
@@ -1870,7 +1891,7 @@ function renderCards(chars){
     else{
       _lazyBg(nodes);
       // カードの高さに合わせて画像を正方形にする（読み取り→書き込みをまとめて行う）
-      const icons=nodes.map(n=>n.querySelector('.card-icon')).filter(Boolean);
+      const icons=galSetMode?[]:nodes.map(n=>n.querySelector('.card-icon')).filter(Boolean);
       const hs=icons.map(ic=>ic.offsetHeight||56);
       icons.forEach((ic,k)=>{ ic.style.width=hs[k]+'px'; ic.style.flexShrink='0'; });
     }
@@ -2049,8 +2070,11 @@ function makeCard(char){
     ? `<div class="card-icon" data-bg="${esc(fixedImg)}" style="background-size:${bgSize};background-position:${bgPos};background-repeat:no-repeat"></div>`
     : `<div class="card-icon" style="background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--text-muted)">${esc(pcname.charAt(0)||'?')}</div>`;
 
+  const _infoRest=galSetMode?'':`        ${job?`<div class="card-job">${esc(job)}</div>`:'<div class="card-job" style="color:#ccc">（職業未設定）</div>'}
+        <div class="card-meta">${metaParts.map(p=>`<span class="meta-label">${esc(p.label)}</span><span class="meta-value">${esc(p.value)}</span>`).join('')}</div>
+        ${(t1Label||t2Label)?`<div class="card-tokucho">${t1Label?`<span class="meta-value">${esc(t1Label)}</span>`:''}${t2Label?`<span class="meta-value">${esc(t2Label)}</span>`:''}</div>`:''}`;
   const card=document.createElement('div');
-  card.className='card'+(selectedIds.has(char.id)?' sel':'');
+  card.className='card'+(selectedIds.has(char.id)?' sel':'')+(galSetMode?' gal-mode':'');
   card.dataset.id=char.id;
   card.innerHTML=`
     <input type="checkbox" class="card-check" ${selectedIds.has(char.id)?'checked':''}>`+`
@@ -2063,9 +2087,7 @@ function makeCard(char){
           <span class="badge ${S_CLS[status]||'s-alive'}" data-id="${char.id}" title="タップで状態変更">${S_LABEL[status]||status}</span>
         </div>
         <div class="card-pcname">${esc(pcname)}</div>
-        ${job?`<div class="card-job">${esc(job)}</div>`:'<div class="card-job" style="color:#ccc">（職業未設定）</div>'}
-        <div class="card-meta">${metaParts.map(p=>`<span class="meta-label">${esc(p.label)}</span><span class="meta-value">${esc(p.value)}</span>`).join('')}</div>
-        ${(t1Label||t2Label)?`<div class="card-tokucho">${t1Label?`<span class="meta-value">${esc(t1Label)}</span>`:''}${t2Label?`<span class="meta-value">${esc(t2Label)}</span>`:''}</div>`:''}
+        ${galSetMode?galSetHtml(inp):_infoRest}
       </div>
     </div>
     <div class="card-foot">
